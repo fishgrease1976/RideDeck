@@ -71,7 +71,7 @@ class MapActivity : Activity() {
         search.orientation = LinearLayout.HORIZONTAL
         search.gravity = Gravity.CENTER_VERTICAL
 
-        search.addView(button("◀ BACK") { finish() }, linear(WRAP, dp(44)))
+        search.addView(button("◀ BACK", false, 15f) { finish() }, linear(WRAP, dp(44)))
 
         input = EditText(this)
         input.hint = "Where to?"
@@ -88,9 +88,9 @@ class MapActivity : Activity() {
         }
         search.addView(input, linear(0, dp(44), 1f).also { it.setMargins(dp(6), 0, dp(6), 0) })
 
-        goBtn = button("GO", true) { startSearch() }
+        goBtn = button("GO", true, 15f) { startSearch() }
         search.addView(goBtn, linear(WRAP, dp(44)))
-        modeBtn = button("CAR") {
+        modeBtn = button("CAR", false, 15f) {
             bike = !bike
             modeBtn.text = if (bike) "BIKE" else "CAR"
             dest?.let { requestRoute(it, silent = false) } // re-route in the new mode
@@ -100,8 +100,8 @@ class MapActivity : Activity() {
 
         banner = card()
         banner.visibility = View.GONE
-        bannerMain = label("", 20f, Palette.TEXT, true)
-        bannerSub = label("", 12f, Palette.MUTED)
+        bannerMain = label("", 24f, Palette.TEXT, true)
+        bannerSub = label("", 15f, Palette.MUTED)
         banner.addView(bannerMain)
         banner.addView(bannerSub)
         top.addView(banner, linear(MATCH, WRAP).also { it.topMargin = dp(6) })
@@ -117,7 +117,7 @@ class MapActivity : Activity() {
         })
 
         // ---- bottom-left: current speed ----
-        speed = label("0.0 mph", 22f, Palette.TEXT, true)
+        speed = label("0.0 mph", 28f, Palette.TEXT, true)
         speed.background = roundRect(Palette.CARD, 12)
         speed.setPadding(dp(14), dp(8), dp(14), dp(8))
         root.addView(speed, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).also {
@@ -131,20 +131,20 @@ class MapActivity : Activity() {
         right.addView(music, linear(MATCH, WRAP))
 
         val row1 = LinearLayout(this)
-        row1.addView(button("RECENTER") { map.recenter() }, linear(0, WRAP, 1f).also { it.marginEnd = dp(4) })
-        row1.addView(button("STYLE") {
+        row1.addView(button("RECENTER", false, 15f) { map.recenter() }, linear(0, WRAP, 1f).also { it.marginEnd = dp(4) })
+        row1.addView(button("STYLE", false, 15f) {
             map.setStyle(if (map.style == "street") "dark" else "street")
         }, linear(0, WRAP, 1f))
         right.addView(row1, linear(MATCH, WRAP).also { it.topMargin = dp(6) })
 
         val row2 = LinearLayout(this)
-        row2.addView(button("SAVE OFFLINE") { saveOffline() }, linear(0, WRAP, 1f).also { it.marginEnd = dp(4) })
-        endBtn = button("END NAV") { endNavigation("") }
+        row2.addView(button("SAVE OFFLINE", false, 15f) { saveOffline() }, linear(0, WRAP, 1f).also { it.marginEnd = dp(4) })
+        endBtn = button("END NAV", false, 15f) { endNavigation("") }
         endBtn.visibility = View.GONE
         row2.addView(endBtn, linear(0, WRAP, 1f))
         right.addView(row2, linear(MATCH, WRAP).also { it.topMargin = dp(6) })
 
-        root.addView(right, FrameLayout.LayoutParams(dp(250), -2, Gravity.BOTTOM or Gravity.END).also {
+        root.addView(right, FrameLayout.LayoutParams(dp(290), -2, Gravity.BOTTOM or Gravity.END).also {
             it.setMargins(0, 0, dp(10), dp(10))
         })
 

@@ -18,10 +18,10 @@ import android.widget.ProgressBar
 class MusicPanel(context: Context, showVolume: Boolean) : LinearLayout(context) {
 
     private val art = ImageView(context)
-    private val title = context.label("Nothing playing", 14f, Palette.TEXT, true)
-    private val artist = context.label("", 11f, Palette.MUTED)
+    private val title = context.label("Nothing playing", 16f, Palette.TEXT, true)
+    private val artist = context.label("", 13f, Palette.MUTED)
     private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
-    private val playBtn = context.button("▶") { NowPlaying.playPause() }
+    private val playBtn = context.button("▶", size = 15f) { NowPlaying.playPause() }
     private val infoRow = LinearLayout(context)
     private val accessRow = LinearLayout(context)
 
@@ -35,9 +35,9 @@ class MusicPanel(context: Context, showVolume: Boolean) : LinearLayout(context) 
         // Shown until the user grants notification access.
         accessRow.orientation = HORIZONTAL
         accessRow.gravity = Gravity.CENTER_VERTICAL
-        val msg = context.label("Show what's playing", 12f, Palette.TEXT, true)
+        val msg = context.label("Show what's playing", 15f, Palette.TEXT, true)
         accessRow.addView(msg, linear(0, WRAP, 1f))
-        accessRow.addView(context.button("ENABLE") {
+        accessRow.addView(context.button("ENABLE", size = 15f) {
             context.startActivity(
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
@@ -75,12 +75,12 @@ class MusicPanel(context: Context, showVolume: Boolean) : LinearLayout(context) 
             v.setPadding(context.dp(4), context.dp(8), context.dp(4), context.dp(8))
             controls.addView(v, linear(0, WRAP, 1f).also { it.setMargins(context.dp(2), 0, context.dp(2), 0) })
         }
-        add(context.button("|◀") { NowPlaying.previous() })
+        add(context.button("|◀", size = 15f) { NowPlaying.previous() })
         add(playBtn)
-        add(context.button("▶|") { NowPlaying.next() })
+        add(context.button("▶|", size = 15f) { NowPlaying.next() })
         if (showVolume) {
-            add(context.button("VOL−") { NowPlaying.volume(false) })
-            add(context.button("VOL+") { NowPlaying.volume(true) })
+            add(context.button("VOL−", size = 15f) { NowPlaying.volume(false) })
+            add(context.button("VOL+", size = 15f) { NowPlaying.volume(true) })
         }
         addView(controls, linear(MATCH, WRAP).also { it.topMargin = context.dp(4) })
     }

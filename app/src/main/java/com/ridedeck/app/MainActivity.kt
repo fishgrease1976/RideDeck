@@ -42,7 +42,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.HORIZONTAL
         root.setBackgroundColor(Palette.BG)
-        root.setPadding(dp(10), dp(8), dp(10), dp(8))
+        root.setPadding(dp(22), dp(10), dp(20), dp(10))
 
         // ---- left: header + map ----
         val left = LinearLayout(this)
@@ -50,14 +50,16 @@ class MainActivity : Activity() {
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
-        val logo = label("RIDEDECK", 18f, Palette.TEXT, true)
-        header.addView(logo, linear(0, dp(42), 1f))
-        statusText = label("GPS SEARCHING", 12f, Palette.MUTED, true)
-        header.addView(statusText, linear(WRAP, WRAP).also { it.marginEnd = dp(10) })
-        header.addView(button("MAP + NAV") {
+        val logo = label("RIDEDECK", 24f, Palette.TEXT, true)
+        logo.gravity = Gravity.CENTER_VERTICAL
+        logo.letterSpacing = 0.04f
+        header.addView(logo, linear(0, MATCH, 1f).also { it.marginStart = dp(16) })
+        statusText = label("GPS SEARCHING", 15f, Palette.MUTED, true)
+        header.addView(statusText, linear(WRAP, WRAP).also { it.marginEnd = dp(12) })
+        header.addView(button("MAP + NAV", false, 18f) {
             startActivity(Intent(this, MapActivity::class.java))
-        }, linear(WRAP, dp(38)))
-        left.addView(header, linear(MATCH, WRAP))
+        }, linear(WRAP, dp(48)))
+        left.addView(header, linear(MATCH, dp(54)))
 
         // Tapping the preview map opens the full-screen map.
         map = RideMap(this)
@@ -69,52 +71,64 @@ class MainActivity : Activity() {
         left.addView(mapFrame, linear(MATCH, 0, 1f))
         root.addView(left, linear(0, MATCH, 6f))
 
-        // ---- right: stats, ride button, music ----
+        // ---- right: stats, ride button, music. Everything is weighted and auto-sized,
+        // so it fills the screen cleanly on 16:9 and on longer phone screens alike. ----
         val right = LinearLayout(this)
         right.orientation = LinearLayout.VERTICAL
-        right.setPadding(dp(8), 0, 0, 0)
+        right.setPadding(dp(10), 0, 0, 0)
 
         val speedCard = rectCard()
         speedCard.gravity = Gravity.CENTER
-        speedText = label("0.0", 46f, Palette.TEXT, true)
+        speedText = label("0.0", 60f, Palette.TEXT, true)
         speedText.gravity = Gravity.CENTER
-        speedCard.addView(speedText)
-        speedCard.addView(label("MPH", 14f, Palette.ACCENT, true).also { it.gravity = Gravity.CENTER })
-        right.addView(speedCard, linear(MATCH, 0, 2.2f))
+        speedText.autoSize(40, 120)
+        speedCard.addView(speedText, linear(MATCH, 0, 3f))
+        val mph = label("MPH", 18f, Palette.ACCENT, true)
+        mph.gravity = Gravity.CENTER
+        speedCard.addView(mph, linear(MATCH, WRAP))
+        right.addView(speedCard, linear(MATCH, 0, 2.6f))
 
         val stats = LinearLayout(this)
         stats.orientation = LinearLayout.HORIZONTAL
-        val distCard = rectCard()
-        distCard.gravity = Gravity.CENTER
-        distanceText = label("0.00", 24f, Palette.TEXT, true)
-        distCard.addView(distanceText)
-        distCard.addView(label("MILES", 11f, Palette.MUTED, true))
-        stats.addView(distCard, linear(0, MATCH, 1f).also { it.setMargins(dp(4), dp(5), dp(4), dp(5)) })
-        val timeCard = rectCard()
-        timeCard.gravity = Gravity.CENTER
-        elapsedText = label("00:00:00", 24f, Palette.TEXT, true)
-        timeCard.addView(elapsedText)
-        timeCard.addView(label("TIME", 11f, Palette.MUTED, true))
-        stats.addView(timeCard, linear(0, MATCH, 1f).also { it.setMargins(dp(4), dp(5), dp(4), dp(5)) })
-        right.addView(stats, linear(MATCH, 0, 1.1f))
+        distanceText = label("0.00", 30f, Palette.TEXT, true)
+        elapsedText = label("00:00:00", 30f, Palette.TEXT, true)
+        stats.addView(statCard(distanceText, "MILES"), linear(0, MATCH, 1f).also { it.setMargins(0, dp(6), dp(5), dp(6)) })
+        stats.addView(statCard(elapsedText, "TIME"), linear(0, MATCH, 1.25f).also { it.setMargins(dp(5), dp(6), 0, dp(6)) })
+        right.addView(stats, linear(MATCH, 0, 1.7f))
 
         val avgCard = rectCard()
         avgCard.orientation = LinearLayout.HORIZONTAL
         avgCard.gravity = Gravity.CENTER_VERTICAL
-        avgCard.addView(label("AVG SPEED", 12f, Palette.MUTED, true), linear(0, WRAP, 1f))
-        avgText = label("0.0 mph", 17f, Palette.TEXT, true)
-        avgCard.addView(avgText)
-        right.addView(avgCard, linear(MATCH, dp(44)).also { it.setMargins(dp(4), dp(2), dp(4), dp(4)) })
+        val avgLabel = label("AVG SPEED", 15f, Palette.MUTED, true)
+        avgLabel.gravity = Gravity.CENTER_VERTICAL
+        avgCard.addView(avgLabel, linear(0, MATCH, 1f))
+        avgText = label("0.0 mph", 22f, Palette.TEXT, true)
+        avgText.gravity = Gravity.END or Gravity.CENTER_VERTICAL
+        avgText.autoSize(14, 30)
+        avgCard.addView(avgText, linear(0, MATCH, 1f))
+        right.addView(avgCard, linear(MATCH, 0, 0.95f))
 
-        rideButton = button("START RIDE", true) { toggleRide() }
-        rideButton.textSize = 15f
-        right.addView(rideButton, linear(MATCH, dp(48)).also { it.setMargins(dp(4), dp(2), dp(4), dp(4)) })
+        rideButton = button("START RIDE", true, 20f) { toggleRide() }
+        right.addView(rideButton, linear(MATCH, 0, 1.05f).also { it.setMargins(0, dp(6), 0, dp(6)) })
 
         music = MusicPanel(this, showVolume = true)
-        right.addView(music, linear(MATCH, WRAP).also { it.setMargins(dp(4), dp(2), dp(4), dp(2)) })
+        right.addView(music, linear(MATCH, WRAP))
 
-        root.addView(right, linear(0, MATCH, 4f))
+        root.addView(right, linear(0, MATCH, 4.4f))
         setContentView(root)
+    }
+
+    private fun statCard(value: TextView, caption: String): LinearLayout {
+        val c = rectCard()
+        c.gravity = Gravity.CENTER
+        value.gravity = Gravity.CENTER
+        value.autoSize(16, 48)
+        c.addView(value, linear(MATCH, 0, 3f))
+        val cap = label(caption, 14f, Palette.MUTED, true)
+        cap.gravity = Gravity.CENTER
+        cap.autoSize(11, 18)
+        c.addView(cap, linear(MATCH, 0, 1.3f))
+        return c
     }
 
     private fun rectCard(): LinearLayout {
