@@ -6,6 +6,8 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -18,6 +20,9 @@ import androidx.core.content.ContextCompat
  * is in progress (the ride itself is kept alive in the background by [RideService]).
  */
 object RideTracker {
+
+    /** A beep sounds each time this many miles are completed during a ride. */
+    const val BEEP_EVERY_MILES = 5.0
 
     fun interface Listener {
         fun onRideUpdate()
@@ -33,6 +38,7 @@ object RideTracker {
     private var lastRideLoc: Location? = null
     private var rideStartedAt = 0L
     private var accumulatedMs = 0L
+    private var nextBeepAt = BEEP_EVERY_MILES
 
     var riding = false
         private set
@@ -139,6 +145,7 @@ object RideTracker {
 
     fun startRide(ctx: Context) {
         distanceMiles = 0.0
+        nextBeepAt = BEEP_EVERY_MILES
         accumulatedMs = 0L
         path.clear()
         lastRideLoc = null
@@ -174,11 +181,26 @@ object RideTracker {
                 val d = last.distanceTo(l)
                 if (d >= 3f) {
                     distanceMiles += d / 1609.344
+                    if (distanceMiles >= nextBeepAt) {
+                        while (distanceMiles >= nextBeepAt) nextBeepAt += BEEP_EVERY_MILES
+                        beep()
+                    }
                     path.add(doubleArrayOf(l.latitude, l.longitude))
                     lastRideLoc = l
                 }
             }
         }
         notifyListeners()
+    }
+
+    /** One short beep on the music stream, so it is heard over whatever is playing. */
+    private fun beep() {
+        try {
+            val tone = ToneGenerator(AudioManager.STREAM_MUSIC, 100)
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP, 500)
+            main.postDelayed({ tone.release() }, 800)
+        } catch (e: RuntimeException) {
+            // The device couldn't start the tone generator; skip the beep.
+        }
     }
 }

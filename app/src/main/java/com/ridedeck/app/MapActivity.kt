@@ -6,7 +6,10 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.Editable
 import android.text.InputType
+import android.text.TextUtils
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -27,8 +30,8 @@ class MapActivity : Activity() {
     private lateinit var map: RideMap
     private lateinit var music: MusicPanel
     private lateinit var input: EditText
-    private lateinit var modeBtn: TextView
     private lateinit var goBtn: TextView
+    private lateinit var suggestions: LinearLayout
     private lateinit var endBtn: TextView
     private lateinit var banner: LinearLayout
     private lateinit var bannerMain: TextView
@@ -37,13 +40,16 @@ class MapActivity : Activity() {
     private lateinit var speed: TextView
 
     private val main = Handler(Looper.getMainLooper())
-    private var bike = false
+    // RideDeck is a bike app: routes always use the bike profile.
+    private val bike = true
     private var route: Navigation.Route? = null
     private var dest: Navigation.Place? = null
     private var stepIdx = 0
     private var lastReroute = 0L
     private var busy = false
     private var trailSent = 0
+    private var suggestSeq = 0
+    private var muteWatcher = false
 
     private val rideListener = RideTracker.Listener { onRideUpdate() }
 
@@ -90,13 +96,22 @@ class MapActivity : Activity() {
 
         goBtn = button("GO", true, 15f) { startSearch() }
         search.addView(goBtn, linear(WRAP, dp(44)))
-        modeBtn = button("CAR", false, 15f) {
-            bike = !bike
-            modeBtn.text = if (bike) "BIKE" else "CAR"
-            dest?.let { requestRoute(it, silent = false) } // re-route in the new mode
-        }
-        search.addView(modeBtn, linear(WRAP, dp(44)).also { it.marginStart = dp(6) })
         top.addView(search, linear(MATCH, WRAP))
+
+        // Address suggestions appear here while typing.
+        suggestions = LinearLayout(this)
+        suggestions.orientation = LinearLayout.VERTICAL
+        suggestions.background = roundRect(Palette.CARD, 12)
+        suggestions.visibility = View.GONE
+        top.addView(suggestions, linear(MATCH, WRAP).also { it.topMargin = dp(6) })
+
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
+            override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                if (!muteWatcher) onQueryChanged(s?.toString().orEmpty().trim())
+            }
+        })
 
         banner = card()
         banner.visibility = View.GONE
@@ -208,6 +223,8 @@ class MapActivity : Activity() {
     private fun startSearch() {
         val q = input.text.toString().trim()
         if (q.isEmpty() || busy) return
+        suggestSeq++
+        hideSuggestions()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
         if (!RideTracker.hasFix) {
             showStatus("Waiting for GPS fix…")
@@ -224,6 +241,61 @@ class MapActivity : Activity() {
                 if (place == null) showStatus("No results (are you online?)") else requestRoute(place, silent = false)
             }
         }.start()
+    }
+
+    // ---- address suggestions ----
+
+    private fun onQueryChanged(q: String) {
+        main.removeCallbacksAndMessages(SUGGEST_TOKEN)
+        suggestSeq++
+        if (q.length < 3) {
+            hideSuggestions()
+            return
+        }
+        val id = suggestSeq
+        val lat = RideTracker.lat
+        val lon = RideTracker.lon
+        // Wait a moment after the last keystroke so we don't query on every letter.
+        main.postAtTime({
+            Thread {
+                val list = try { Navigation.suggest(q, lat, lon) } catch (e: Exception) { emptyList() }
+                runOnUiThread { if (id == suggestSeq) showSuggestions(list) }
+            }.start()
+        }, SUGGEST_TOKEN, SystemClock.uptimeMillis() + 350)
+    }
+
+    private fun showSuggestions(list: List<Navigation.Place>) {
+        suggestions.removeAllViews()
+        if (list.isEmpty()) {
+            suggestions.visibility = View.GONE
+            return
+        }
+        for (place in list.take(4)) {
+            val row = label(place.name, 15f, Palette.TEXT)
+            row.maxLines = 1
+            row.ellipsize = TextUtils.TruncateAt.END
+            row.setPadding(dp(14), dp(11), dp(14), dp(11))
+            row.setOnClickListener { chooseSuggestion(place) }
+            suggestions.addView(row, linear(MATCH, WRAP))
+        }
+        suggestions.visibility = View.VISIBLE
+    }
+
+    private fun hideSuggestions() {
+        main.removeCallbacksAndMessages(SUGGEST_TOKEN)
+        suggestions.removeAllViews()
+        suggestions.visibility = View.GONE
+    }
+
+    private fun chooseSuggestion(place: Navigation.Place) {
+        suggestSeq++
+        hideSuggestions()
+        muteWatcher = true
+        input.setText(place.name)
+        input.setSelection(input.text.length)
+        muteWatcher = false
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
+        requestRoute(place, silent = false)
     }
 
     private fun requestRoute(place: Navigation.Place, silent: Boolean) {
@@ -345,5 +417,9 @@ class MapActivity : Activity() {
 
     private fun hideStatus() {
         status.visibility = View.GONE
+    }
+
+    companion object {
+        private val SUGGEST_TOKEN = Any()
     }
 }

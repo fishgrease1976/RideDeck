@@ -108,7 +108,7 @@ class MainActivity : Activity() {
         avgCard.addView(avgText, linear(0, MATCH, 1f))
         right.addView(avgCard, linear(MATCH, 0, 0.95f))
 
-        rideButton = button("START RIDE", true, 20f) { toggleRide() }
+        rideButton = button("START RIDE", true, 17f) { toggleRide() }
         right.addView(rideButton, linear(MATCH, 0, 1.05f).also { it.setMargins(0, dp(6), 0, dp(6)) })
 
         music = MusicPanel(this, showVolume = true)

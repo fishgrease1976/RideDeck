@@ -61,6 +61,35 @@ object Navigation {
         return Place(o.optString("display_name", query), o.getString("lat").toDouble(), o.getString("lon").toDouble())
     }
 
+    /**
+     * Address suggestions while typing. Uses Photon (komoot) because Nominatim's public server
+     * forbids autocomplete. Blocking; call from a background thread.
+     */
+    fun suggest(query: String, nearLat: Double, nearLon: Double): List<Place> {
+        var url = "https://photon.komoot.io/api/?limit=5&q=" + URLEncoder.encode(query, "UTF-8")
+        if (nearLat != 0.0 || nearLon != 0.0) {
+            url += String.format(Locale.US, "&lat=%.5f&lon=%.5f", nearLat, nearLon)
+        }
+        val features = JSONObject(get(url)).getJSONArray("features")
+        val out = ArrayList<Place>()
+        for (i in 0 until features.length()) {
+            val f = features.getJSONObject(i)
+            val c = f.getJSONObject("geometry").getJSONArray("coordinates")
+            val p = f.getJSONObject("properties")
+            val street = listOf(p.optString("housenumber"), p.optString("street"))
+                .filter { it.isNotBlank() }.joinToString(" ")
+            val parts = ArrayList<String>()
+            val name = p.optString("name")
+            if (name.isNotBlank()) parts.add(name)
+            if (street.isNotBlank() && street != name) parts.add(street)
+            listOf(p.optString("city"), p.optString("state")).filter { it.isNotBlank() && it !in parts }
+                .forEach { parts.add(it) }
+            if (parts.isEmpty()) continue
+            out.add(Place(parts.joinToString(", "), c.getDouble(1), c.getDouble(0)))
+        }
+        return out
+    }
+
     /** Blocking; call from a background thread. Returns null if no route was found. */
     fun route(bike: Boolean, fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Route? {
         val url = (if (bike) BIKE_URL else CAR_URL) + String.format(
