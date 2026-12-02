@@ -2,6 +2,7 @@ package com.ridedeck.app
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import android.text.TextUtils
 import android.view.Gravity
@@ -32,16 +33,29 @@ class MusicPanel(context: Context, showVolume: Boolean) : LinearLayout(context) 
         background = context.roundRect(Palette.CARD, 14)
         setPadding(context.dp(8), context.dp(6), context.dp(8), context.dp(6))
 
-        // Shown until the user grants notification access.
-        accessRow.orientation = HORIZONTAL
-        accessRow.gravity = Gravity.CENTER_VERTICAL
-        val msg = context.label("Show what's playing", 15f, Palette.TEXT, true)
-        accessRow.addView(msg, linear(0, WRAP, 1f))
-        accessRow.addView(context.button("ENABLE", size = 15f) {
+        // Shown until the user grants notification access, which Android requires before any
+        // app may see what another app is playing.
+        accessRow.orientation = VERTICAL
+        val msg = context.label("Allow notification access to see what's playing", 14f, Palette.TEXT, true)
+        accessRow.addView(msg, linear(MATCH, WRAP))
+        val btns = LinearLayout(context)
+        btns.orientation = HORIZONTAL
+        btns.addView(context.button("ENABLE", true, 14f) {
             context.startActivity(
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             )
-        })
+        }, linear(0, WRAP, 1f).also { it.marginEnd = context.dp(6) })
+        btns.addView(context.button("APP INFO", false, 14f) {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        }, linear(0, WRAP, 1f))
+        accessRow.addView(btns, linear(MATCH, WRAP).also { it.topMargin = context.dp(6) })
+        accessRow.addView(
+            context.label("Switch greyed out? Tap APP INFO, then the ⋮ menu, then Allow restricted settings.", 11f, Palette.MUTED),
+            linear(MATCH, WRAP).also { it.topMargin = context.dp(4) }
+        )
         addView(accessRow, linear(MATCH, WRAP))
 
         // Album art + track text. Tapping opens the music app.
@@ -104,7 +118,11 @@ class MusicPanel(context: Context, showVolume: Boolean) : LinearLayout(context) 
         val access = NowPlaying.hasAccess(context)
         accessRow.visibility = if (access) GONE else VISIBLE
         infoRow.visibility = if (access) VISIBLE else GONE
-        title.text = s.title ?: if (s.hasSession) "Unknown track" else "Nothing playing"
+        title.text = when {
+            !s.hasSession -> "Nothing playing"
+            !s.title.isNullOrBlank() -> s.title
+            else -> "Playing in " + (s.source ?: "a music app")
+        }
         artist.text = if (s.hasSession) (s.artist ?: "") else "Start music in any app"
         if (s.art != null) art.setImageBitmap(s.art) else art.setImageDrawable(null)
         playBtn.text = if (s.playing) "❚❚" else "▶"

@@ -17,6 +17,7 @@ import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.graphics.drawable.toBitmap
 
 /**
  * Follows whatever music app is currently playing (Spotify, YouTube Music, a podcast app, ...)
@@ -33,7 +34,8 @@ object NowPlaying {
         val playing: Boolean,
         val positionMs: Long,
         val durationMs: Long,
-        val hasSession: Boolean
+        val hasSession: Boolean,
+        val source: String? = null
     )
 
     private val main = Handler(Looper.getMainLooper())
@@ -159,14 +161,27 @@ object NowPlaying {
         val c = controller ?: return State(null, null, null, false, 0L, 0L, false)
         val m = c.metadata
         val ps = c.playbackState
-        val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
+        var title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
             ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
-        val artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+        var artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
-        val art = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+        var art = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART)
             ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+
+        // Some apps leave the session's track details empty but show them in their media
+        // notification, so fall back to reading that.
+        if (title.isNullOrBlank() || art == null) {
+            notificationInfo(c.packageName)?.let { info ->
+                if (title.isNullOrBlank()) {
+                    title = info.title
+                    if (artist.isNullOrBlank()) artist = info.text
+                }
+                if (art == null) art = info.art
+            }
+        }
+
         val playing = ps?.state == PlaybackState.STATE_PLAYING
         val duration = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
         var pos = ps?.position ?: 0L
@@ -175,7 +190,34 @@ object NowPlaying {
             pos += ((SystemClock.elapsedRealtime() - ps.lastPositionUpdateTime) * ps.playbackSpeed).toLong()
         }
         if (duration > 0) pos = pos.coerceIn(0L, duration)
-        return State(title, artist, art, playing, pos, duration, true)
+        return State(title, artist, art, playing, pos, duration, true, c.packageName)
+    }
+
+    private class NotifInfo(val title: String?, val text: String?, val art: Bitmap?)
+
+    private fun notificationInfo(pkg: String): NotifInfo? {
+        val service = RideDeckNotificationListener.instance ?: return null
+        try {
+            for (sbn in service.activeNotifications) {
+                if (sbn.packageName != pkg) continue
+                val n = sbn.notification
+                @Suppress("DEPRECATION")
+                val isMedia = n.extras.getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION) != null ||
+                    n.category == Notification.CATEGORY_TRANSPORT
+                if (!isMedia) continue
+                val title = n.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()
+                val text = n.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+                val art = try {
+                    appCtx?.let { n.getLargeIcon()?.loadDrawable(it)?.toBitmap() }
+                } catch (e: Exception) {
+                    null
+                }
+                return NotifInfo(title, text, art)
+            }
+        } catch (e: Exception) {
+            // Notifications couldn't be read right now.
+        }
+        return null
     }
 
     // ---- Controls ----
