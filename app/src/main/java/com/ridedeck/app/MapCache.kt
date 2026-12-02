@@ -32,11 +32,12 @@ object MapCache {
     const val MAX_TILES_PER_DOWNLOAD = 400
     private const val MAX_CACHE_BYTES = 300L * 1024 * 1024
     private const val USER_AGENT = "RideDeck/0.2 (personal Android ride app)"
-    private val hosts = setOf("tile.openstreetmap.org", "a.basemaps.cartocdn.com")
+    private val hosts = setOf("tile.openstreetmap.org")
 
+    /** Street and dark map styles share the same tiles (dark is applied on the phone). */
+    @Suppress("UNUSED_PARAMETER")
     fun tileUrl(style: String, z: Int, x: Int, y: Int): String =
-        if (style == "dark") "https://a.basemaps.cartocdn.com/dark_all/$z/$x/$y.png"
-        else "https://tile.openstreetmap.org/$z/$x/$y.png"
+        "https://tile.openstreetmap.org/$z/$x/$y.png"
 
     private fun dir(ctx: Context): File = File(ctx.filesDir, "tiles").apply { mkdirs() }
 

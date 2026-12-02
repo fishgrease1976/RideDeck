@@ -14,6 +14,7 @@ html,body,#map{height:100%;margin:0;background:#10151d}
 .rider .badge{position:absolute;left:10px;top:10px;width:40px;height:40px;border-radius:50%;background:#56d6a0;border:3px solid #fff;box-shadow:0 2px 6px #0007;display:grid;place-items:center}
 .rider svg{width:26px;height:16px}
 .dest{width:20px;height:20px;background:#ff5d5d;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+.dark-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.65) brightness(.92) contrast(.9)}
 .err{color:#fff;font:14px sans-serif;padding:16px}
 </style>
 </head>
@@ -32,22 +33,19 @@ html,body,#map{height:100%;margin:0;background:#10151d}
     return;
   }
 
-  // Tile URLs must match MapCache.kt exactly so the offline cache can serve them.
-  var STYLES = {
-    street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap' },
-    dark: { url: 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap &copy; CARTO' }
-  };
+  // Both styles use the same OpenStreetMap tiles (the URL must match MapCache.kt so the
+  // offline cache can serve them). "dark" simply darkens those tiles on the phone, so no
+  // separate map provider or API key is needed.
+  var TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 
   var map = L.map('map', { zoomControl: false }).setView([33.749, -84.388], 13);
-  var tiles = null, marker = null, destMarker = null, follow = true, gotFix = false;
-  var rideLine = L.polyline([], { color: '#50dda4', weight: 5, opacity: 0.9 }).addTo(map);
+  var tiles = L.tileLayer(TILE_URL, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  var marker = null, destMarker = null, follow = true, gotFix = false;
+  var rideLine = L.polyline([], { color: '#56d6a0', weight: 5, opacity: 0.9 }).addTo(map);
   var routeLine = L.polyline([], { color: '#4ea8ff', weight: 7, opacity: 0.85 }).addTo(map);
 
   window.setStyle = function (name) {
-    var s = STYLES[name] || STYLES.street;
-    if (tiles) { map.removeLayer(tiles); }
-    tiles = L.tileLayer(s.url, { maxZoom: 19, attribution: s.attr }).addTo(map);
-    tiles.bringToBack();
+    map.getContainer().classList.toggle('dark-map', name === 'dark');
   };
   window.setStyle('street');
 
