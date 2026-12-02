@@ -1,0 +1,194 @@
+package com.ridedeck.app
+
+import android.app.PendingIntent
+import android.content.ComponentName
+import android.content.Context
+import android.graphics.Bitmap
+import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import androidx.core.app.NotificationManagerCompat
+
+/**
+ * Follows whatever music app is currently playing (Spotify, YouTube Music, a podcast app, ...)
+ * through Android's media-session API and lets RideDeck show and control it.
+ *
+ * Requires the user to grant RideDeck "Notification access" once, see [hasAccess].
+ */
+object NowPlaying {
+
+    data class State(
+        val title: String?,
+        val artist: String?,
+        val art: Bitmap?,
+        val playing: Boolean,
+        val positionMs: Long,
+        val durationMs: Long,
+        val hasSession: Boolean
+    )
+
+    private val main = Handler(Looper.getMainLooper())
+    private val listeners = LinkedHashSet<(State) -> Unit>()
+    private var appCtx: Context? = null
+    private var refs = 0
+    private var ticks = 0
+    private var controller: MediaController? = null
+    private var sessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+
+    private val callback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) = publish()
+        override fun onPlaybackStateChanged(state: PlaybackState?) = publish()
+        override fun onSessionDestroyed() = refresh()
+    }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            if (refs <= 0) return
+            // Re-pick every few seconds so we follow whichever app is playing right now.
+            if (++ticks % 4 == 0) refresh() else publish()
+            main.postDelayed(this, 1000)
+        }
+    }
+
+    fun hasAccess(ctx: Context): Boolean =
+        NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+
+    /** Call when a view starts showing music. Pair with [release]. */
+    fun retain(ctx: Context, listener: (State) -> Unit) {
+        appCtx = ctx.applicationContext
+        listeners.add(listener)
+        if (refs++ == 0) {
+            main.removeCallbacks(tick)
+            main.post(tick)
+        }
+        refresh()
+    }
+
+    fun release(listener: (State) -> Unit) {
+        listeners.remove(listener)
+        if (refs > 0) refs--
+        if (refs == 0) {
+            main.removeCallbacks(tick)
+            val ctx = appCtx
+            val l = sessionsListener
+            if (ctx != null && l != null) {
+                (ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager)
+                    .removeOnActiveSessionsChangedListener(l)
+            }
+            sessionsListener = null
+            controller?.unregisterCallback(callback)
+            controller = null
+        }
+    }
+
+    /** Re-query active sessions, e.g. after returning from the notification-access settings. */
+    fun refresh() {
+        val ctx = appCtx ?: return
+        val msm = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
+        val component = ComponentName(ctx, RideDeckNotificationListener::class.java)
+        try {
+            if (sessionsListener == null) {
+                val l = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
+                msm.addOnActiveSessionsChangedListener(l, component, main)
+                sessionsListener = l
+            }
+            pick(msm.getActiveSessions(component))
+        } catch (e: SecurityException) {
+            // Notification access not granted yet.
+            sessionsListener = null
+            pick(null)
+        }
+    }
+
+    private fun pick(list: List<MediaController>?) {
+        val next = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+            ?: list?.firstOrNull()
+        if (next?.sessionToken != controller?.sessionToken) {
+            controller?.unregisterCallback(callback)
+            controller = next
+            controller?.registerCallback(callback, main)
+        }
+        publish()
+    }
+
+    private fun publish() {
+        val s = current()
+        listeners.toList().forEach { it(s) }
+    }
+
+    fun current(): State {
+        val c = controller ?: return State(null, null, null, false, 0L, 0L, false)
+        val m = c.metadata
+        val ps = c.playbackState
+        val title = m?.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+        val artist = m?.getString(MediaMetadata.METADATA_KEY_ARTIST)
+            ?: m?.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
+            ?: m?.getString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE)
+        val art = m?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: m?.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: m?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
+        val playing = ps?.state == PlaybackState.STATE_PLAYING
+        val duration = m?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+        var pos = ps?.position ?: 0L
+        if (pos < 0L) pos = 0L
+        if (playing && ps != null && ps.lastPositionUpdateTime > 0) {
+            pos += ((SystemClock.elapsedRealtime() - ps.lastPositionUpdateTime) * ps.playbackSpeed).toLong()
+        }
+        if (duration > 0) pos = pos.coerceIn(0L, duration)
+        return State(title, artist, art, playing, pos, duration, true)
+    }
+
+    // ---- Controls ----
+
+    fun playPause() {
+        val c = controller
+        if (c == null) {
+            mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        } else if (current().playing) {
+            c.transportControls.pause()
+        } else {
+            c.transportControls.play()
+        }
+    }
+
+    fun next() {
+        val c = controller
+        if (c == null) mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT) else c.transportControls.skipToNext()
+    }
+
+    fun previous() {
+        val c = controller
+        if (c == null) mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS) else c.transportControls.skipToPrevious()
+    }
+
+    fun volume(up: Boolean) {
+        val am = appCtx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        am.adjustStreamVolume(
+            AudioManager.STREAM_MUSIC,
+            if (up) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+            AudioManager.FLAG_SHOW_UI
+        )
+    }
+
+    /** Opens the app that is playing the music. */
+    fun openSource() {
+        try {
+            controller?.sessionActivity?.send()
+        } catch (e: PendingIntent.CanceledException) {
+            // The music app no longer offers a screen to open.
+        }
+    }
+
+    private fun mediaKey(code: Int) {
+        val am = appCtx?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, code))
+        am.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, code))
+    }
+}
