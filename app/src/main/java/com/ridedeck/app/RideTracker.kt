@@ -55,8 +55,11 @@ object RideTracker {
     var distanceMiles = 0.0
         private set
 
-    /** Recorded ride track as [lat, lon] pairs. */
+    /** Recorded ride track as [lat, lon, timeMs, altitude] per point. */
     val path = ArrayList<DoubleArray>()
+
+    /** True once we know roughly where we are, even from a last-known fix before GPS locks. */
+    val hasPosition: Boolean get() = hasFix || lat != 0.0 || lon != 0.0
 
     val elapsedSec: Long
         get() {
@@ -176,7 +179,7 @@ object RideTracker {
             val last = lastRideLoc
             if (last == null) {
                 lastRideLoc = l
-                path.add(doubleArrayOf(l.latitude, l.longitude))
+                path.add(doubleArrayOf(l.latitude, l.longitude, l.time.toDouble(), if (l.hasAltitude()) l.altitude else 0.0))
             } else {
                 val d = last.distanceTo(l)
                 if (d >= 3f) {
@@ -185,7 +188,7 @@ object RideTracker {
                         while (distanceMiles >= nextBeepAt) nextBeepAt += BEEP_EVERY_MILES
                         beep()
                     }
-                    path.add(doubleArrayOf(l.latitude, l.longitude))
+                    path.add(doubleArrayOf(l.latitude, l.longitude, l.time.toDouble(), if (l.hasAltitude()) l.altitude else 0.0))
                     lastRideLoc = l
                 }
             }

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
+import android.widget.Toast
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -42,7 +43,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this)
         root.orientation = LinearLayout.HORIZONTAL
         root.setBackgroundColor(Palette.BG)
-        root.setPadding(dp(22), dp(10), dp(20), dp(10))
+        root.applySafeInsets(dp(22), dp(10), dp(20), dp(10))
 
         // ---- left: header + map ----
         val left = LinearLayout(this)
@@ -56,6 +57,9 @@ class MainActivity : Activity() {
         header.addView(logo, linear(0, MATCH, 1f).also { it.marginStart = dp(16) })
         statusText = label("GPS SEARCHING", 15f, Palette.MUTED, true)
         header.addView(statusText, linear(WRAP, WRAP).also { it.marginEnd = dp(12) })
+        header.addView(button("RIDES", false, 18f) {
+            startActivity(Intent(this, RidesActivity::class.java))
+        }, linear(WRAP, dp(48)).also { it.marginEnd = dp(8) })
         header.addView(button("MAP + NAV", false, 18f) {
             startActivity(Intent(this, MapActivity::class.java))
         }, linear(WRAP, dp(48)))
@@ -189,8 +193,21 @@ class MainActivity : Activity() {
 
     private fun toggleRide() {
         if (RideTracker.riding) {
+            val points = ArrayList(RideTracker.path)
+            val miles = RideTracker.distanceMiles
             RideTracker.stopRide()
+            val seconds = RideTracker.elapsedSec
             stopService(Intent(this, RideService::class.java))
+            Thread {
+                val saved = RideStore.save(applicationContext, points, miles, seconds)
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (saved != null) "Ride saved. See RIDES." else "Ride too short to save.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }.start()
         } else if (Perms.hasLocation(this)) {
             beginRide()
         } else {

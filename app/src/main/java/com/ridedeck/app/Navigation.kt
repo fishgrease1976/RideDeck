@@ -66,9 +66,11 @@ object Navigation {
      * forbids autocomplete. Blocking; call from a background thread.
      */
     fun suggest(query: String, nearLat: Double, nearLon: Double): List<Place> {
-        var url = "https://photon.komoot.io/api/?limit=5&q=" + URLEncoder.encode(query, "UTF-8")
-        if (nearLat != 0.0 || nearLon != 0.0) {
-            url += String.format(Locale.US, "&lat=%.5f&lon=%.5f", nearLat, nearLon)
+        val hasPos = nearLat != 0.0 || nearLon != 0.0
+        var url = "https://photon.komoot.io/api/?limit=8&q=" + URLEncoder.encode(query, "UTF-8")
+        if (hasPos) {
+            // Weight results strongly toward where the rider is.
+            url += String.format(Locale.US, "&lat=%.5f&lon=%.5f&location_bias_scale=0.6", nearLat, nearLon)
         }
         val features = JSONObject(get(url)).getJSONArray("features")
         val out = ArrayList<Place>()
@@ -87,7 +89,18 @@ object Navigation {
             if (parts.isEmpty()) continue
             out.add(Place(parts.joinToString(", "), c.getDouble(1), c.getDouble(0)))
         }
+        // A name like "Starbucks" should mean the nearest one. A street address (it has a number)
+        // keeps the search service's own ranking.
+        if (hasPos && query.none { it.isDigit() }) {
+            out.sortBy { distance(nearLat, nearLon, it.lat, it.lon) }
+        }
         return out
+    }
+
+    /** The best single match for a typed destination, preferring the closest one. */
+    fun search(query: String, nearLat: Double, nearLon: Double): Place? {
+        val list = try { suggest(query, nearLat, nearLon) } catch (e: Exception) { emptyList() }
+        return list.firstOrNull() ?: geocode(query, nearLat, nearLon)
     }
 
     /** Blocking; call from a background thread. Returns null if no route was found. */

@@ -69,6 +69,10 @@ class MapActivity : Activity() {
         map = RideMap(this)
         map.onUserPan = { /* the RECENTER button is always available */ }
         root.addView(map, FrameLayout.LayoutParams(-1, -1))
+        // Controls sit in their own layer so they stay clear of the camera cut-out and screen edges.
+        val overlay = FrameLayout(this)
+        overlay.applySafeInsets(0, 0, 0, 0)
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
 
         // ---- top-left: search, mode, back, and the turn-by-turn banner ----
         val top = LinearLayout(this)
@@ -88,7 +92,7 @@ class MapActivity : Activity() {
         input.setPadding(dp(12), 0, dp(12), 0)
         input.inputType = InputType.TYPE_CLASS_TEXT
         input.isSingleLine = true
-        input.imeOptions = EditorInfo.IME_ACTION_SEARCH
+        input.imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
         input.setOnEditorActionListener { _, action, _ ->
             if (action == EditorInfo.IME_ACTION_SEARCH) { startSearch(); true } else false
         }
@@ -127,7 +131,7 @@ class MapActivity : Activity() {
         status.visibility = View.GONE
         top.addView(status, linear(WRAP, WRAP).also { it.topMargin = dp(6) })
 
-        root.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.START).also {
+        overlay.addView(top, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.START).also {
             it.setMargins(dp(10), dp(8), dp(10), 0)
         })
 
@@ -135,7 +139,7 @@ class MapActivity : Activity() {
         speed = label("0.0 mph", 28f, Palette.TEXT, true)
         speed.background = roundRect(Palette.CARD, 12)
         speed.setPadding(dp(14), dp(8), dp(14), dp(8))
-        root.addView(speed, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).also {
+        overlay.addView(speed, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).also {
             it.setMargins(dp(10), 0, 0, dp(10))
         })
 
@@ -159,7 +163,7 @@ class MapActivity : Activity() {
         row2.addView(endBtn, linear(0, WRAP, 1f))
         right.addView(row2, linear(MATCH, WRAP).also { it.topMargin = dp(6) })
 
-        root.addView(right, FrameLayout.LayoutParams(dp(290), -2, Gravity.BOTTOM or Gravity.END).also {
+        overlay.addView(right, FrameLayout.LayoutParams(dp(290), -2, Gravity.BOTTOM or Gravity.END).also {
             it.setMargins(0, 0, dp(10), dp(10))
         })
 
@@ -226,7 +230,7 @@ class MapActivity : Activity() {
         suggestSeq++
         hideSuggestions()
         (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(input.windowToken, 0)
-        if (!RideTracker.hasFix) {
+        if (!RideTracker.hasPosition) {
             showStatus("Waiting for GPS fix…")
             return
         }
@@ -235,7 +239,7 @@ class MapActivity : Activity() {
         val lat = RideTracker.lat
         val lon = RideTracker.lon
         Thread {
-            val place = try { Navigation.geocode(q, lat, lon) } catch (e: Exception) { null }
+            val place = try { Navigation.search(q, lat, lon) } catch (e: Exception) { null }
             runOnUiThread {
                 busy = false
                 if (place == null) showStatus("No results (are you online?)") else requestRoute(place, silent = false)
@@ -270,8 +274,11 @@ class MapActivity : Activity() {
             suggestions.visibility = View.GONE
             return
         }
-        for (place in list.take(4)) {
-            val row = label(place.name, 15f, Palette.TEXT)
+        for (place in list.take(5)) {
+            val away = if (RideTracker.hasPosition)
+                "  ·  " + Navigation.format(Navigation.distance(RideTracker.lat, RideTracker.lon, place.lat, place.lon))
+            else ""
+            val row = label(place.name + away, 15f, Palette.TEXT)
             row.maxLines = 1
             row.ellipsize = TextUtils.TruncateAt.END
             row.setPadding(dp(14), dp(11), dp(14), dp(11))
@@ -299,7 +306,7 @@ class MapActivity : Activity() {
     }
 
     private fun requestRoute(place: Navigation.Place, silent: Boolean) {
-        if (!RideTracker.hasFix) {
+        if (!RideTracker.hasPosition) {
             showStatus("Waiting for GPS fix…")
             return
         }

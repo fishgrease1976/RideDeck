@@ -1,5 +1,6 @@
 package com.ridedeck.app
 
+import android.app.Notification
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -7,11 +8,13 @@ import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.service.notification.NotificationListenerService
 import android.view.KeyEvent
 import androidx.core.app.NotificationManagerCompat
 
@@ -87,23 +90,53 @@ object NowPlaying {
         }
     }
 
-    /** Re-query active sessions, e.g. after returning from the notification-access settings. */
+    /** Re-query music sessions, e.g. after returning from the notification-access settings. */
     fun refresh() {
         val ctx = appCtx ?: return
+        if (!hasAccess(ctx)) {
+            sessionsListener = null
+            pick(null)
+            return
+        }
         val msm = ctx.getSystemService(Context.MEDIA_SESSION_SERVICE) as MediaSessionManager
         val component = ComponentName(ctx, RideDeckNotificationListener::class.java)
+
+        // After an app update Android can leave the listener unconnected until it is nudged.
+        if (RideDeckNotificationListener.instance == null) {
+            try {
+                NotificationListenerService.requestRebind(component)
+            } catch (e: Exception) {
+                // Nothing more we can do; the settings toggle will reconnect it.
+            }
+        }
+
+        val found = ArrayList<MediaController>()
         try {
             if (sessionsListener == null) {
-                val l = MediaSessionManager.OnActiveSessionsChangedListener { pick(it) }
+                val l = MediaSessionManager.OnActiveSessionsChangedListener { refresh() }
                 msm.addOnActiveSessionsChangedListener(l, component, main)
                 sessionsListener = l
             }
-            pick(msm.getActiveSessions(component))
+            found.addAll(msm.getActiveSessions(component))
         } catch (e: SecurityException) {
-            // Notification access not granted yet.
             sessionsListener = null
-            pick(null)
         }
+
+        // Some music apps show a media notification without listing an "active" session.
+        // Reading the notification's session token finds those too.
+        RideDeckNotificationListener.instance?.let { service ->
+            try {
+                for (sbn in service.activeNotifications) {
+                    @Suppress("DEPRECATION")
+                    val token = sbn.notification.extras
+                        .getParcelable<MediaSession.Token>(Notification.EXTRA_MEDIA_SESSION) ?: continue
+                    if (found.none { it.sessionToken == token }) found.add(MediaController(ctx, token))
+                }
+            } catch (e: Exception) {
+                // Notifications couldn't be read right now.
+            }
+        }
+        pick(found)
     }
 
     private fun pick(list: List<MediaController>?) {

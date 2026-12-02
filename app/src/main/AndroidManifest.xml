@@ -21,6 +21,22 @@
             android:screenOrientation="sensorLandscape"
             android:windowSoftInputMode="adjustPan" />
 
+        <activity
+            android:name=".RidesActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape" />
+
+        <!-- Lets saved rides (GPX files) be shared to other apps. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Keeps GPS recording alive while a ride is running and the screen is off. -->
         <service
             android:name=".RideService"

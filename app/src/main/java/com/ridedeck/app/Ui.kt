@@ -4,7 +4,10 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.util.TypedValue
+import android.view.View
+import android.view.WindowInsets
 import android.view.Gravity
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -77,4 +80,37 @@ const val WRAP = LinearLayout.LayoutParams.WRAP_CONTENT
 fun TextView.autoSize(minSp: Int, maxSp: Int) {
     maxLines = 1
     setAutoSizeTextTypeUniformWithConfiguration(minSp, maxSp, 1, TypedValue.COMPLEX_UNIT_SP)
+}
+
+/**
+ * Pads a view so its content stays clear of the camera cut-out and system bars on every side,
+ * on top of the given base padding. Without this, content near a screen edge can be hidden.
+ */
+fun View.applySafeInsets(baseLeft: Int, baseTop: Int, baseRight: Int, baseBottom: Int) {
+    setPadding(baseLeft, baseTop, baseRight, baseBottom)
+    setOnApplyWindowInsetsListener { v, insets ->
+        var l = 0
+        var t = 0
+        var r = 0
+        var b = 0
+        if (Build.VERSION.SDK_INT >= 30) {
+            val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+            l = i.left; t = i.top; r = i.right; b = i.bottom
+        } else {
+            @Suppress("DEPRECATION")
+            run {
+                l = insets.systemWindowInsetLeft; t = insets.systemWindowInsetTop
+                r = insets.systemWindowInsetRight; b = insets.systemWindowInsetBottom
+            }
+            if (Build.VERSION.SDK_INT >= 28) {
+                insets.displayCutout?.let {
+                    l = maxOf(l, it.safeInsetLeft); t = maxOf(t, it.safeInsetTop)
+                    r = maxOf(r, it.safeInsetRight); b = maxOf(b, it.safeInsetBottom)
+                }
+            }
+        }
+        v.setPadding(baseLeft + l, baseTop + t, baseRight + r, baseBottom + b)
+        insets
+    }
+    post { requestApplyInsets() }
 }
