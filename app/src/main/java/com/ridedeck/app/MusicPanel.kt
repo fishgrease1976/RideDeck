@@ -1,0 +1,113 @@
+package com.ridedeck.app
+
+import android.content.Context
+import android.content.Intent
+import android.provider.Settings
+import android.text.TextUtils
+import android.view.Gravity
+import android.view.View
+import android.view.ViewOutlineProvider
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+
+/**
+ * "Now playing" card: album art, title, artist, progress and transport controls for whatever
+ * app is playing music. Shows an enable button until notification access is granted.
+ */
+class MusicPanel(context: Context, showVolume: Boolean) : LinearLayout(context) {
+
+    private val art = ImageView(context)
+    private val title = context.label("Nothing playing", 14f, Palette.TEXT, true)
+    private val artist = context.label("", 11f, Palette.MUTED)
+    private val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal)
+    private val playBtn = context.button("▶") { NowPlaying.playPause() }
+    private val infoRow = LinearLayout(context)
+    private val accessRow = LinearLayout(context)
+
+    private val stateListener: (NowPlaying.State) -> Unit = { render(it) }
+
+    init {
+        orientation = VERTICAL
+        background = context.roundRect(Palette.CARD, 14)
+        setPadding(context.dp(8), context.dp(6), context.dp(8), context.dp(6))
+
+        // Shown until the user grants notification access.
+        accessRow.orientation = HORIZONTAL
+        accessRow.gravity = Gravity.CENTER_VERTICAL
+        val msg = context.label("Show what's playing", 12f, Palette.TEXT, true)
+        accessRow.addView(msg, linear(0, WRAP, 1f))
+        accessRow.addView(context.button("ENABLE") {
+            context.startActivity(
+                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        })
+        addView(accessRow, linear(MATCH, WRAP))
+
+        // Album art + track text. Tapping opens the music app.
+        infoRow.orientation = HORIZONTAL
+        infoRow.gravity = Gravity.CENTER_VERTICAL
+        art.scaleType = ImageView.ScaleType.CENTER_CROP
+        art.background = context.roundRect(Palette.CARD_ALT, 8)
+        art.clipToOutline = true
+        art.outlineProvider = ViewOutlineProvider.BACKGROUND
+        infoRow.addView(art, linear(context.dp(38), context.dp(38)))
+        val text = LinearLayout(context)
+        text.orientation = VERTICAL
+        title.maxLines = 1
+        title.ellipsize = TextUtils.TruncateAt.END
+        artist.maxLines = 1
+        artist.ellipsize = TextUtils.TruncateAt.END
+        text.addView(title)
+        text.addView(artist)
+        infoRow.addView(text, linear(0, WRAP, 1f).also { it.marginStart = context.dp(8) })
+        infoRow.setOnClickListener { NowPlaying.openSource() }
+        addView(infoRow, linear(MATCH, WRAP))
+
+        progress.max = 1000
+        progress.progressTintList = android.content.res.ColorStateList.valueOf(Palette.ACCENT)
+        addView(progress, linear(MATCH, context.dp(4)).also { it.topMargin = context.dp(4) })
+
+        val controls = LinearLayout(context)
+        controls.orientation = HORIZONTAL
+        controls.gravity = Gravity.CENTER
+        fun add(v: View) {
+            v.setPadding(context.dp(4), context.dp(8), context.dp(4), context.dp(8))
+            controls.addView(v, linear(0, WRAP, 1f).also { it.setMargins(context.dp(2), 0, context.dp(2), 0) })
+        }
+        add(context.button("|◀") { NowPlaying.previous() })
+        add(playBtn)
+        add(context.button("▶|") { NowPlaying.next() })
+        if (showVolume) {
+            add(context.button("VOL−") { NowPlaying.volume(false) })
+            add(context.button("VOL+") { NowPlaying.volume(true) })
+        }
+        addView(controls, linear(MATCH, WRAP).also { it.topMargin = context.dp(4) })
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        NowPlaying.retain(context, stateListener)
+    }
+
+    override fun onDetachedFromWindow() {
+        NowPlaying.release(stateListener)
+        super.onDetachedFromWindow()
+    }
+
+    /** Call from onResume so the card updates right after the user grants access. */
+    fun refresh() {
+        NowPlaying.refresh()
+    }
+
+    private fun render(s: NowPlaying.State) {
+        val access = NowPlaying.hasAccess(context)
+        accessRow.visibility = if (access) GONE else VISIBLE
+        infoRow.visibility = if (access) VISIBLE else GONE
+        title.text = s.title ?: if (s.hasSession) "Unknown track" else "Nothing playing"
+        artist.text = if (s.hasSession) (s.artist ?: "") else "Start music in any app"
+        if (s.art != null) art.setImageBitmap(s.art) else art.setImageDrawable(null)
+        playBtn.text = if (s.playing) "❚❚" else "▶"
+        progress.progress = if (s.durationMs > 0) (s.positionMs * 1000 / s.durationMs).toInt() else 0
+    }
+}
