@@ -31,6 +31,8 @@ class MapActivity : Activity() {
     private lateinit var music: MusicPanel
     private lateinit var input: EditText
     private lateinit var goBtn: TextView
+    private lateinit var voiceBtn: TextView
+    private lateinit var voice: VoiceGuide
     private lateinit var suggestions: LinearLayout
     private lateinit var endBtn: TextView
     private lateinit var banner: LinearLayout
@@ -49,6 +51,8 @@ class MapActivity : Activity() {
     private var busy = false
     private var trailSent = 0
     private var suggestSeq = 0
+    private var spokenStep = -1
+    private var spokenStage = 0
     private var muteWatcher = false
 
     private val rideListener = RideTracker.Listener { onRideUpdate() }
@@ -59,6 +63,7 @@ class MapActivity : Activity() {
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY)
+        voice = VoiceGuide(this)
         buildUi()
     }
 
@@ -100,6 +105,11 @@ class MapActivity : Activity() {
 
         goBtn = button("GO", true, 15f) { startSearch() }
         search.addView(goBtn, linear(WRAP, dp(44)))
+        voiceBtn = button(if (voice.enabled) "VOICE ON" else "VOICE OFF", false, 15f) {
+            voice.enabled = !voice.enabled
+            voiceBtn.text = if (voice.enabled) "VOICE ON" else "VOICE OFF"
+        }
+        search.addView(voiceBtn, linear(WRAP, dp(44)).also { it.marginStart = dp(6) })
         top.addView(search, linear(MATCH, WRAP))
 
         // Address suggestions appear here while typing.
@@ -200,6 +210,7 @@ class MapActivity : Activity() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        voice.shutdown()
         map.destroy()
         super.onDestroy()
     }
@@ -324,6 +335,9 @@ class MapActivity : Activity() {
                 dest = place
                 route = r
                 stepIdx = 0
+                spokenStep = -1
+                spokenStage = 0
+                if (!silent) voice.speak(String.format(Locale.US, "Route ready. %.1f miles.", r.distM / 1609.344))
                 lastReroute = SystemClock.elapsedRealtime()
                 hideStatus()
                 map.showRoute(r.coords)
@@ -355,6 +369,7 @@ class MapActivity : Activity() {
         val now = SystemClock.elapsedRealtime()
         if (nearest > 80 && now - lastReroute > 10_000) {
             lastReroute = now
+            voice.speak("Rerouting")
             dest?.let { requestRoute(it, silent = true) }
         }
 
@@ -370,6 +385,19 @@ class MapActivity : Activity() {
         if (nextIdx == steps.size - 1 && distTo(nextIdx) < 25) {
             endNavigation("You have arrived")
             return
+        }
+        // Short spoken prompts: one about a quarter mile out, one right before the turn.
+        val dNext = distTo(nextIdx)
+        if (nextIdx != spokenStep) {
+            spokenStep = nextIdx
+            spokenStage = 0
+        }
+        val phrase = steps[nextIdx].text.replace(" onto ", " on ")
+        if (dNext < 90) {
+            if (spokenStage < 2) { voice.speak(phrase); spokenStage = 2 }
+        } else if (dNext < 420 && spokenStage < 1) {
+            voice.speak("In a quarter mile, " + phrase.replaceFirstChar { it.lowercase() })
+            spokenStage = 1
         }
         var remaining = distTo(nextIdx)
         for (i in nextIdx until steps.size) remaining += steps[i].distM
@@ -393,7 +421,7 @@ class MapActivity : Activity() {
         map.clearDestination()
         banner.visibility = View.GONE
         endBtn.visibility = View.GONE
-        if (message.isEmpty()) hideStatus() else showStatus(message)
+        if (message.isEmpty()) hideStatus() else { showStatus(message); voice.speak(message) }
     }
 
     // ---- offline ----

@@ -51,10 +51,15 @@ class MainActivity : Activity() {
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
-        val logo = label("RIDEDECK", 24f, Palette.TEXT, true)
+        val logo = label("RIDEDECK", 18f, Palette.TEXT, true)
         logo.gravity = Gravity.CENTER_VERTICAL
         logo.letterSpacing = 0.04f
-        header.addView(logo, linear(0, MATCH, 1f).also { it.marginStart = dp(16) })
+        header.addView(logo, linear(WRAP, MATCH).also { it.marginStart = dp(16) })
+        // Small version number, so you can tell which build is installed.
+        val version = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+        val ver = label("v$version", 12f, Palette.MUTED)
+        ver.gravity = Gravity.CENTER_VERTICAL
+        header.addView(ver, linear(0, MATCH, 1f).also { it.marginStart = dp(8) })
         statusText = label("GPS SEARCHING", 15f, Palette.MUTED, true)
         header.addView(statusText, linear(WRAP, WRAP).also { it.marginEnd = dp(12) })
         header.addView(button("RIDES", false, 18f) {
@@ -238,6 +243,8 @@ class MainActivity : Activity() {
             RideTracker.hasFix -> "GPS ACTIVE"
             else -> "GPS SEARCHING"
         }
+        // Green when GPS is locked on, red when it isn't (searching, or no permission).
+        statusText.setTextColor(if (Perms.hasLocation(this) && RideTracker.hasFix) Palette.ACCENT else Palette.DANGER)
         speedText.text = String.format(Locale.US, "%.1f", RideTracker.speedMph)
         distanceText.text = String.format(Locale.US, "%.2f", RideTracker.distanceMiles)
         val t = RideTracker.elapsedSec
