@@ -1,2 +1,104 @@
 <!doctype html>
-<html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"><style>html,body,#map{height:100%;margin:0;background:#17202a}.leaflet-control-attribution{font-size:8px!important}.loc{width:18px;height:18px;background:#50dda4;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 7px #50dda455}</style></head><body><div id="map"></div><script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script>const map=L.map('map',{zoomControl:false}).setView([33.749,-84.388],13);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(map);let marker=null;let path=[];let line=L.polyline(path,{color:'#50dda4',weight:5,opacity:.9}).addTo(map);function setPosition(lat,lon,bearing){let p=[lat,lon];if(!marker){marker=L.marker(p,{icon:L.divIcon({className:'',html:'<div class="loc"></div>',iconSize:[24,24],iconAnchor:[12,12]})}).addTo(map);map.setView(p,16)}else{marker.setLatLng(p)}path.push(p);if(path.length>1)line.setLatLngs(path);}</script></body></html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+html,body,#map{height:100%;margin:0;background:#10151d}
+.leaflet-control-attribution{font-size:8px!important}
+.loc{width:18px;height:18px;background:#50dda4;border:3px solid #fff;border-radius:50%;box-shadow:0 0 0 7px #50dda455}
+.dest{width:20px;height:20px;background:#ff5d5d;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+.err{color:#fff;font:14px sans-serif;padding:16px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="leaflet/leaflet.js"></script>
+<script>
+(function () {
+  if (typeof L === 'undefined') {
+    document.body.innerHTML = '<p class="err">Map library missing. Rebuild the app with an internet connection so Gradle can fetch Leaflet.</p>';
+    var noop = function () {};
+    window.setPosition = window.setFollow = window.recenter = window.setStyle = window.setPath = noop;
+    window.appendPoint = window.clearPath = window.showRoute = window.clearRoute = window.setDestination = noop;
+    window.clearDestination = window.fitRoute = noop;
+    window.getView = function () { return '0,0,0,0,0'; };
+    return;
+  }
+
+  // Tile URLs must match MapCache.kt exactly so the offline cache can serve them.
+  var STYLES = {
+    street: { url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap' },
+    dark: { url: 'https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png', attr: '&copy; OpenStreetMap &copy; CARTO' }
+  };
+
+  var map = L.map('map', { zoomControl: false }).setView([33.749, -84.388], 13);
+  var tiles = null, marker = null, destMarker = null, follow = true, gotFix = false;
+  var rideLine = L.polyline([], { color: '#50dda4', weight: 5, opacity: 0.9 }).addTo(map);
+  var routeLine = L.polyline([], { color: '#4ea8ff', weight: 7, opacity: 0.85 }).addTo(map);
+
+  window.setStyle = function (name) {
+    var s = STYLES[name] || STYLES.street;
+    if (tiles) { map.removeLayer(tiles); }
+    tiles = L.tileLayer(s.url, { maxZoom: 19, attribution: s.attr }).addTo(map);
+    tiles.bringToBack();
+  };
+  window.setStyle('street');
+
+  map.on('dragstart', function () {
+    follow = false;
+    if (window.Android && Android.onUserPan) { Android.onUserPan(); }
+  });
+
+  window.setPosition = function (lat, lon, bearing) {
+    var p = [lat, lon];
+    if (!marker) {
+      marker = L.marker(p, {
+        icon: L.divIcon({ className: '', html: '<div class="loc"></div>', iconSize: [24, 24], iconAnchor: [12, 12] }),
+        interactive: false
+      }).addTo(map);
+    } else {
+      marker.setLatLng(p);
+    }
+    if (!gotFix) { gotFix = true; map.setView(p, 16); }
+    else if (follow) { map.panTo(p, { animate: true, duration: 0.5 }); }
+  };
+
+  window.setFollow = function (on) { follow = !!on; };
+  window.recenter = function () {
+    follow = true;
+    if (marker) { map.setView(marker.getLatLng(), Math.max(map.getZoom(), 16)); }
+  };
+
+  window.setPath = function (coords) { rideLine.setLatLngs(coords || []); };
+  window.appendPoint = function (lat, lon) { rideLine.addLatLng([lat, lon]); };
+  window.clearPath = function () { rideLine.setLatLngs([]); };
+
+  window.showRoute = function (coords) { routeLine.setLatLngs(coords || []); };
+  window.clearRoute = function () { routeLine.setLatLngs([]); };
+  window.fitRoute = function () {
+    var b = routeLine.getBounds();
+    if (b.isValid()) { follow = false; map.fitBounds(b, { padding: [60, 60] }); }
+  };
+
+  window.setDestination = function (lat, lon) {
+    if (destMarker) { map.removeLayer(destMarker); }
+    destMarker = L.marker([lat, lon], {
+      icon: L.divIcon({ className: '', html: '<div class="dest"></div>', iconSize: [26, 26], iconAnchor: [4, 26] }),
+      interactive: false
+    }).addTo(map);
+  };
+  window.clearDestination = function () {
+    if (destMarker) { map.removeLayer(destMarker); destMarker = null; }
+  };
+
+  // "west,south,east,north,zoom" for the offline-download feature.
+  window.getView = function () {
+    var b = map.getBounds();
+    return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth(), map.getZoom()].join(',');
+  };
+})();
+</script>
+</body>
+</html>
