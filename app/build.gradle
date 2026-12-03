@@ -11,8 +11,8 @@ android {
         applicationId 'com.ridedeck.app'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '0.3.1'
+        versionCode 5
+        versionName '0.4.0'
     }
 
     compileOptions {
@@ -42,7 +42,7 @@ tasks.register('downloadLeaflet') {
                         target.withOutputStream { out -> out << input }
                     }
                 } catch (Exception e) {
-                    logger.warn("RideDeck: could not download ${name}: ${e.message}")
+                    logger.warn("beSPOKE: could not download ${name}: ${e.message}")
                 }
             }
         }
