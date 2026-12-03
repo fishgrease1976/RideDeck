@@ -123,7 +123,7 @@ class MusicPanel(context: Context, showVolume: Boolean) : LinearLayout(context) 
             !s.title.isNullOrBlank() -> s.title
             else -> "Playing in " + (s.source ?: "a music app")
         }
-        artist.text = if (s.hasSession) (s.artist ?: "") else "Start music in any app"
+        artist.text = if (s.hasSession) (s.artist ?: "") else NowPlaying.lastAppLabel()?.let { "Tap ▶ to resume $it" } ?: "Start music in any app"
         if (s.art != null) art.setImageBitmap(s.art) else art.setImageDrawable(null)
         playBtn.text = if (s.playing) "❚❚" else "▶"
         progress.progress = if (s.durationMs > 0) (s.positionMs * 1000 / s.durationMs).toInt() else 0

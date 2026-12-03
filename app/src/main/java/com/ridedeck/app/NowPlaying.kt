@@ -4,9 +4,11 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
+import android.media.browse.MediaBrowser
 import android.media.session.MediaController
 import android.media.session.MediaSession
 import android.media.session.MediaSessionManager
@@ -144,6 +146,8 @@ object NowPlaying {
     private fun pick(list: List<MediaController>?) {
         val next = list?.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
             ?: list?.firstOrNull()
+        // Remember the last app that actually played, so ▶ can restart it later.
+        if (next?.playbackState?.state == PlaybackState.STATE_PLAYING) rememberApp(next.packageName)
         if (next?.sessionToken != controller?.sessionToken) {
             controller?.unregisterCallback(callback)
             controller = next
@@ -225,11 +229,91 @@ object NowPlaying {
     fun playPause() {
         val c = controller
         if (c == null) {
-            mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            startLastApp()
         } else if (current().playing) {
             c.transportControls.pause()
         } else {
             c.transportControls.play()
+        }
+    }
+
+    // ---- last app played ----
+
+    private fun prefs() = appCtx?.getSharedPreferences("bespoke_media", Context.MODE_PRIVATE)
+
+    private fun rememberApp(pkg: String) {
+        if (pkg != prefs()?.getString("last", null)) prefs()?.edit()?.putString("last", pkg)?.apply()
+    }
+
+    /** Name of the app that played last, for the "tap to resume" hint. */
+    fun lastAppLabel(): String? {
+        val ctx = appCtx ?: return null
+        val pkg = prefs()?.getString("last", null) ?: return null
+        return try {
+            ctx.packageManager.getApplicationLabel(ctx.packageManager.getApplicationInfo(pkg, 0)).toString()
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Nothing is playing: ask the app that played last to start, without opening it. If it
+     * doesn't respond, open it so one tap on its play button is all that's needed.
+     */
+    private fun startLastApp() {
+        val ctx = appCtx ?: return
+        val pkg = prefs()?.getString("last", null)
+        if (pkg == null) {
+            mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            return
+        }
+        val service = try {
+            ctx.packageManager.queryIntentServices(
+                Intent("android.media.browse.MediaBrowserService").setPackage(pkg), 0
+            ).firstOrNull()?.serviceInfo
+        } catch (e: Exception) {
+            null
+        }
+        if (service == null) {
+            mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            main.postDelayed({ openIfSilent(pkg) }, 3000)
+            return
+        }
+        var browser: MediaBrowser? = null
+        browser = MediaBrowser(ctx, ComponentName(service.packageName, service.name), object : MediaBrowser.ConnectionCallback() {
+            override fun onConnected() {
+                try {
+                    browser?.sessionToken?.let { MediaController(ctx, it).transportControls.play() }
+                } catch (e: Exception) {
+                    mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                }
+                main.postDelayed({ refresh() }, 1500)
+                main.postDelayed({ browser?.disconnect(); openIfSilent(pkg) }, 3000)
+            }
+
+            override fun onConnectionFailed() {
+                mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+                main.postDelayed({ openIfSilent(pkg) }, 3000)
+            }
+        }, null)
+        try {
+            browser?.connect()
+        } catch (e: Exception) {
+            mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        }
+    }
+
+    /** If nothing started playing, bring the app forward instead. */
+    private fun openIfSilent(pkg: String) {
+        refresh()
+        if (current().playing) return
+        val ctx = appCtx ?: return
+        try {
+            ctx.packageManager.getLaunchIntentForPackage(pkg)
+                ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                ?.let { ctx.startActivity(it) }
+        } catch (e: Exception) {
+            // The app can't be opened from here.
         }
     }
 
