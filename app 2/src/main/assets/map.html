@@ -1,0 +1,114 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+html,body,#map{height:100%;margin:0;background:#10151d}
+.leaflet-control-attribution{font-size:8px!important}
+.rider{position:relative;width:60px;height:60px}
+.rider .halo{position:absolute;top:8px;left:8px;right:8px;bottom:8px;border-radius:50%;background:#56d6a044}
+.rider .dir{position:absolute;top:0;left:0;right:0;bottom:0;transition:transform .35s linear}
+.rider .dir::before{content:"";position:absolute;left:50%;top:0;margin-left:-8px;border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:13px solid #fff;filter:drop-shadow(0 0 2px #0008)}
+.rider .badge{position:absolute;left:10px;top:10px;width:40px;height:40px;border-radius:50%;background:#56d6a0;border:3px solid #fff;box-shadow:0 2px 6px #0007;display:grid;place-items:center}
+.rider svg{width:26px;height:16px}
+.dest{width:20px;height:20px;background:#ff5d5d;border:3px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg)}
+.dark-map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.65) brightness(.92) contrast(.9)}
+.err{color:#fff;font:14px sans-serif;padding:16px}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<script src="leaflet/leaflet.js"></script>
+<script>
+(function () {
+  if (typeof L === 'undefined') {
+    document.body.innerHTML = '<p class="err">Map library missing. Rebuild the app with an internet connection so Gradle can fetch Leaflet.</p>';
+    var noop = function () {};
+    window.setPosition = window.setFollow = window.recenter = window.setStyle = window.setPath = noop;
+    window.appendPoint = window.clearPath = window.showRoute = window.clearRoute = window.setDestination = noop;
+    window.clearDestination = window.fitRoute = noop;
+    window.getView = function () { return '0,0,0,0,0'; };
+    return;
+  }
+
+  // Both styles use the same OpenStreetMap tiles (the URL must match MapCache.kt so the
+  // offline cache can serve them). "dark" simply darkens those tiles on the phone, so no
+  // separate map provider or API key is needed.
+  var TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+
+  var map = L.map('map', { zoomControl: false }).setView([33.749, -84.388], 13);
+  var tiles = L.tileLayer(TILE_URL, { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+  var marker = null, destMarker = null, follow = true, gotFix = false;
+  var rideLine = L.polyline([], { color: '#56d6a0', weight: 5, opacity: 0.9 }).addTo(map);
+  var routeLine = L.polyline([], { color: '#4ea8ff', weight: 7, opacity: 0.85 }).addTo(map);
+
+  window.setStyle = function (name) {
+    map.getContainer().classList.toggle('dark-map', name === 'dark');
+  };
+  window.setStyle('street');
+
+  map.on('dragstart', function () {
+    follow = false;
+    if (window.Android && Android.onUserPan) { Android.onUserPan(); }
+  });
+
+  window.setPosition = function (lat, lon, bearing) {
+    var p = [lat, lon];
+    if (!marker) {
+      marker = L.marker(p, {
+        icon: L.divIcon({
+          className: '',
+          html: '<div class="rider"><div class="halo"></div><div class="dir"></div><div class="badge"><svg viewBox="0 0 40 24" fill="none" stroke="#10151d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="16" r="6.5"/><circle cx="32" cy="16" r="6.5"/><path d="M8 16 L17 16 L13 6 L27 6 L32 16 M17 16 L27 6 M13 6 L8 16 M11 4 L16 4 M26 3 L30 3 L27 6"/></svg></div></div>',
+          iconSize: [60, 60], iconAnchor: [30, 30]
+        }),
+        interactive: false, zIndexOffset: 1000
+      }).addTo(map);
+    } else {
+      marker.setLatLng(p);
+    }
+    var el = marker.getElement && marker.getElement();
+    var dir = el && el.querySelector('.dir');
+    if (dir && typeof bearing === 'number' && !isNaN(bearing)) { dir.style.transform = 'rotate(' + bearing + 'deg)'; }
+    if (!gotFix) { gotFix = true; map.setView(p, 16); }
+    else if (follow) { map.panTo(p, { animate: true, duration: 0.5 }); }
+  };
+
+  window.setFollow = function (on) { follow = !!on; };
+  window.recenter = function () {
+    follow = true;
+    if (marker) { map.setView(marker.getLatLng(), Math.max(map.getZoom(), 16)); }
+  };
+
+  window.setPath = function (coords) { rideLine.setLatLngs(coords || []); };
+  window.appendPoint = function (lat, lon) { rideLine.addLatLng([lat, lon]); };
+  window.clearPath = function () { rideLine.setLatLngs([]); };
+
+  window.showRoute = function (coords) { routeLine.setLatLngs(coords || []); };
+  window.clearRoute = function () { routeLine.setLatLngs([]); };
+  window.fitRoute = function () {
+    var b = routeLine.getBounds();
+    if (b.isValid()) { follow = false; map.fitBounds(b, { padding: [60, 60] }); }
+  };
+
+  window.setDestination = function (lat, lon) {
+    if (destMarker) { map.removeLayer(destMarker); }
+    destMarker = L.marker([lat, lon], {
+      icon: L.divIcon({ className: '', html: '<div class="dest"></div>', iconSize: [26, 26], iconAnchor: [4, 26] }),
+      interactive: false
+    }).addTo(map);
+  };
+  window.clearDestination = function () {
+    if (destMarker) { map.removeLayer(destMarker); destMarker = null; }
+  };
+
+  // "west,south,east,north,zoom" for the offline-download feature.
+  window.getView = function () {
+    var b = map.getBounds();
+    return [b.getWest(), b.getSouth(), b.getEast(), b.getNorth(), map.getZoom()].join(',');
+  };
+})();
+</script>
+</body>
+</html>
