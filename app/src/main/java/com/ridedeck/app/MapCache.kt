@@ -31,7 +31,7 @@ object MapCache {
 
     const val MAX_TILES_PER_DOWNLOAD = 400
     private const val MAX_CACHE_BYTES = 300L * 1024 * 1024
-    private const val USER_AGENT = "RideDeck/0.2 (personal Android ride app)"
+    private const val USER_AGENT = "beSPOKE/0.4 (personal Android ride app)"
     private val hosts = setOf("tile.openstreetmap.org")
 
     /** Street and dark map styles share the same tiles (dark is applied on the phone). */

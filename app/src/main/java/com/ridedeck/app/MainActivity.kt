@@ -25,6 +25,8 @@ class MainActivity : Activity() {
     private lateinit var avgText: TextView
     private lateinit var statusText: TextView
     private lateinit var rideButton: TextView
+    private lateinit var pauseButton: TextView
+    private lateinit var mphLabel: TextView
     private var pendingStart = false
     private var trailSent = 0
 
@@ -51,7 +53,7 @@ class MainActivity : Activity() {
         val header = LinearLayout(this)
         header.orientation = LinearLayout.HORIZONTAL
         header.gravity = Gravity.CENTER_VERTICAL
-        val logo = label("RIDEDECK", 18f, Palette.TEXT, true)
+        val logo = label("bēSPOKE", 18f, Palette.TEXT, true)
         logo.gravity = Gravity.CENTER_VERTICAL
         logo.letterSpacing = 0.04f
         header.addView(logo, linear(WRAP, MATCH).also { it.marginStart = dp(16) })
@@ -92,9 +94,9 @@ class MainActivity : Activity() {
         speedText.gravity = Gravity.CENTER
         speedText.autoSize(40, 120)
         speedCard.addView(speedText, linear(MATCH, 0, 3f))
-        val mph = label("MPH", 18f, Palette.ACCENT, true)
-        mph.gravity = Gravity.CENTER
-        speedCard.addView(mph, linear(MATCH, WRAP))
+        mphLabel = label("MPH", 18f, Palette.ACCENT, true)
+        mphLabel.gravity = Gravity.CENTER
+        speedCard.addView(mphLabel, linear(MATCH, WRAP))
         right.addView(speedCard, linear(MATCH, 0, 2.6f))
 
         val stats = LinearLayout(this)
@@ -117,8 +119,15 @@ class MainActivity : Activity() {
         avgCard.addView(avgText, linear(0, MATCH, 1f))
         right.addView(avgCard, linear(MATCH, 0, 0.95f))
 
+        // PAUSE appears next to STOP RIDE once a ride is running.
+        val rideRow = LinearLayout(this)
+        rideRow.orientation = LinearLayout.HORIZONTAL
+        pauseButton = button("PAUSE", false, 17f) { RideTracker.togglePause() }
+        pauseButton.visibility = View.GONE
+        rideRow.addView(pauseButton, linear(0, MATCH, 1f).also { it.marginEnd = dp(6) })
         rideButton = button("START RIDE", true, 17f) { toggleRide() }
-        right.addView(rideButton, linear(MATCH, 0, 1.05f).also { it.setMargins(0, dp(6), 0, dp(6)) })
+        rideRow.addView(rideButton, linear(0, MATCH, 1.2f))
+        right.addView(rideRow, linear(MATCH, 0, 1.05f).also { it.setMargins(0, dp(6), 0, dp(6)) })
 
         music = MusicPanel(this, showVolume = true)
         right.addView(music, linear(MATCH, WRAP))
@@ -206,11 +215,15 @@ class MainActivity : Activity() {
             Thread {
                 val saved = RideStore.save(applicationContext, points, miles, seconds)
                 runOnUiThread {
-                    Toast.makeText(
-                        this,
-                        if (saved != null) "Ride saved. See RIDES." else "Ride too short to save.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    if (saved == null) {
+                        Toast.makeText(this, "Ride too short to save.", Toast.LENGTH_LONG).show()
+                    } else if (!isFinishing && !isDestroyed) {
+                        // Already saved under a date-based name; this lets you give it a better one.
+                        promptText("Name this ride", saved.name, "SAVE") { text ->
+                            Thread { RideStore.rename(saved, text) }.start()
+                            Toast.makeText(this, "Ride saved. See RIDES.", Toast.LENGTH_SHORT).show()
+                        }
+                    }
                 }
             }.start()
         } else if (Perms.hasLocation(this)) {
@@ -237,6 +250,18 @@ class MainActivity : Activity() {
         val riding = RideTracker.riding
         rideButton.text = if (riding) "STOP RIDE" else "START RIDE"
         rideButton.background = roundRect(if (riding) Palette.DANGER else Palette.ACCENT, 12)
+
+        val paused = RideTracker.paused
+        pauseButton.visibility = if (riding) View.VISIBLE else View.GONE
+        pauseButton.text = if (paused) "RESUME" else "PAUSE"
+        pauseButton.setTextColor(if (paused) Palette.BG else Palette.ACCENT)
+        pauseButton.background = roundRect(if (paused) Palette.WARN else Palette.CARD_ALT, 12)
+        mphLabel.text = when {
+            paused && RideTracker.autoPaused -> "AUTO-PAUSED"
+            paused -> "PAUSED"
+            else -> "MPH"
+        }
+        mphLabel.setTextColor(if (paused) Palette.WARN else Palette.ACCENT)
 
         statusText.text = when {
             !Perms.hasLocation(this) -> "LOCATION PERMISSION NEEDED"

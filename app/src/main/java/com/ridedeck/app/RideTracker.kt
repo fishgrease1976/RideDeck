@@ -24,6 +24,11 @@ object RideTracker {
     /** A beep sounds each time this many miles are completed during a ride. */
     const val BEEP_EVERY_MILES = 5.0
 
+    /** The ride pauses by itself after being stopped this long, and resumes when you move. */
+    const val AUTO_PAUSE_MS = 15_000L
+    private const val STOPPED_BELOW_MPH = 1.0
+    private const val MOVING_ABOVE_MPH = 2.0
+
     fun interface Listener {
         fun onRideUpdate()
     }
@@ -36,12 +41,22 @@ object RideTracker {
     private var refs = 0
     private var lastFixAt = 0L
     private var lastRideLoc: Location? = null
-    private var rideStartedAt = 0L
-    private var accumulatedMs = 0L
+    private var activeSince = 0L      // when the current un-paused stretch began
+    private var accumulatedMs = 0L     // moving time from earlier stretches
+    private var stoppedSince = 0L      // 0 = not currently stopped
+    private var movingFixes = 0
+    private var segment = 0
     private var nextBeepAt = BEEP_EVERY_MILES
 
     var riding = false
         private set
+    var manualPaused = false
+        private set
+    var autoPaused = false
+        private set
+
+    /** True while the ride clock and distance are on hold (by you or automatically). */
+    val paused: Boolean get() = riding && (manualPaused || autoPaused)
     var hasFix = false
         private set
     var lat = 0.0
@@ -55,7 +70,7 @@ object RideTracker {
     var distanceMiles = 0.0
         private set
 
-    /** Recorded ride track as [lat, lon, timeMs, altitude] per point. */
+    /** Recorded ride track as [lat, lon, timeMs, altitude, segment] per point. */
     val path = ArrayList<DoubleArray>()
 
     /** True once we know roughly where we are, even from a last-known fix before GPS locks. */
@@ -63,7 +78,7 @@ object RideTracker {
 
     val elapsedSec: Long
         get() {
-            val ms = if (riding) accumulatedMs + (SystemClock.elapsedRealtime() - rideStartedAt) else accumulatedMs
+            val ms = if (riding && !paused) accumulatedMs + (SystemClock.elapsedRealtime() - activeSince) else accumulatedMs
             return ms / 1000
         }
 
@@ -84,6 +99,7 @@ object RideTracker {
                 hasFix = false
                 speedMph = 0.0
             }
+            checkAutoPause()
             notifyListeners()
             if (refs > 0) main.postDelayed(this, 1000)
         }
@@ -152,7 +168,12 @@ object RideTracker {
         accumulatedMs = 0L
         path.clear()
         lastRideLoc = null
-        rideStartedAt = SystemClock.elapsedRealtime()
+        activeSince = SystemClock.elapsedRealtime()
+        manualPaused = false
+        autoPaused = false
+        stoppedSince = 0L
+        movingFixes = 0
+        segment = 0
         riding = true
         acquire(ctx) // the ride itself holds a reference so GPS stays on in the background
         notifyListeners()
@@ -160,10 +181,59 @@ object RideTracker {
 
     fun stopRide() {
         if (!riding) return
-        accumulatedMs += SystemClock.elapsedRealtime() - rideStartedAt
+        if (!paused) accumulatedMs += SystemClock.elapsedRealtime() - activeSince
         riding = false
+        manualPaused = false
+        autoPaused = false
         release()
         notifyListeners()
+    }
+
+    // ---- pausing ----
+
+    /** Pause button: puts the ride on hold until [resumeManually]. */
+    fun pauseManually() {
+        if (!riding || paused) return
+        holdClock(0L)
+        manualPaused = true
+        notifyListeners()
+    }
+
+    /** Resume button: works for both a manual pause and an automatic one. */
+    fun resumeManually() {
+        if (!paused) return
+        resumeClock()
+        notifyListeners()
+    }
+
+    fun togglePause() {
+        if (paused) resumeManually() else pauseManually()
+    }
+
+    /** Stops the ride clock. [stoppedFor] is time already spent standing still, not counted as riding. */
+    private fun holdClock(stoppedFor: Long) {
+        val now = SystemClock.elapsedRealtime()
+        accumulatedMs += maxOf(0L, now - activeSince - stoppedFor)
+    }
+
+    private fun resumeClock() {
+        manualPaused = false
+        autoPaused = false
+        activeSince = SystemClock.elapsedRealtime()
+        stoppedSince = activeSince // gives 15 s of grace if you are still standing still
+        movingFixes = 0
+        lastRideLoc = null         // don't count the gap as distance
+        segment++                  // the saved GPX starts a new track segment
+    }
+
+    private fun checkAutoPause() {
+        if (!riding || paused || stoppedSince == 0L) return
+        val now = SystemClock.elapsedRealtime()
+        if (now - stoppedSince >= AUTO_PAUSE_MS) {
+            holdClock(now - stoppedSince)
+            autoPaused = true
+            movingFixes = 0
+        }
     }
 
     private fun onLocation(l: Location) {
@@ -172,14 +242,27 @@ object RideTracker {
         lat = l.latitude
         lon = l.longitude
         if (l.hasBearing()) bearing = l.bearing
-        speedMph = if (l.hasSpeed()) l.speed * 2.23694 else 0.0
-        if (speedMph < 0.5) speedMph = 0.0
+        val rawMph = if (l.hasSpeed()) l.speed * 2.23694 else 0.0
+        speedMph = if (rawMph < 0.5) 0.0 else rawMph
 
-        if (riding && l.accuracy <= 30f) {
+        if (riding && !manualPaused) {
+            if (autoPaused) {
+                // Two quick fixes at walking pace or faster count as "moving again".
+                movingFixes = if (l.hasSpeed() && rawMph >= MOVING_ABOVE_MPH) movingFixes + 1 else 0
+                if (movingFixes >= 2) resumeClock()
+            } else if (l.hasSpeed() && rawMph < STOPPED_BELOW_MPH) {
+                if (stoppedSince == 0L) stoppedSince = SystemClock.elapsedRealtime()
+                checkAutoPause()
+            } else {
+                stoppedSince = 0L
+            }
+        }
+
+        if (riding && !paused && l.accuracy <= 30f) {
             val last = lastRideLoc
             if (last == null) {
                 lastRideLoc = l
-                path.add(doubleArrayOf(l.latitude, l.longitude, l.time.toDouble(), if (l.hasAltitude()) l.altitude else 0.0))
+                path.add(doubleArrayOf(l.latitude, l.longitude, l.time.toDouble(), if (l.hasAltitude()) l.altitude else 0.0, segment.toDouble()))
             } else {
                 val d = last.distanceTo(l)
                 if (d >= 3f) {
@@ -188,7 +271,7 @@ object RideTracker {
                         while (distanceMiles >= nextBeepAt) nextBeepAt += BEEP_EVERY_MILES
                         beep()
                     }
-                    path.add(doubleArrayOf(l.latitude, l.longitude, l.time.toDouble(), if (l.hasAltitude()) l.altitude else 0.0))
+                    path.add(doubleArrayOf(l.latitude, l.longitude, l.time.toDouble(), if (l.hasAltitude()) l.altitude else 0.0, segment.toDouble()))
                     lastRideLoc = l
                 }
             }

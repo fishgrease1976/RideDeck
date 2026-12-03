@@ -73,18 +73,29 @@ class RidesActivity : Activity() {
 
             val text = LinearLayout(this)
             text.orientation = LinearLayout.VERTICAL
-            text.addView(label(dateFmt.format(Date(e.startedMs)), 17f, Palette.TEXT, true))
+            val nameView = label(e.name, 17f, Palette.TEXT, true)
+            nameView.maxLines = 1
+            nameView.ellipsize = android.text.TextUtils.TruncateAt.END
+            text.addView(nameView)
             val t = e.seconds
             val time = String.format(Locale.US, "%d:%02d:%02d", t / 3600, (t % 3600) / 60, t % 60)
             text.addView(
                 label(
-                    String.format(Locale.US, "%.2f mi  ·  %s  ·  %.1f mph avg", e.miles, time, e.avgMph),
+                    String.format(Locale.US, "%s  ·  %.2f mi  ·  %s  ·  %.1f mph avg", dateFmt.format(Date(e.startedMs)), e.miles, time, e.avgMph),
                     14f, Palette.MUTED
                 )
             )
             row.addView(text, linear(0, WRAP, 1f))
 
             row.addView(button("SHARE", false, 14f) { share(e) }, linear(WRAP, dp(44)).also { it.marginStart = dp(8) })
+            row.addView(button("RENAME", false, 14f) {
+                promptText("Rename ride", e.name, "SAVE") { text ->
+                    Thread {
+                        RideStore.rename(e, text)
+                        runOnUiThread { if (!isDestroyed) refresh() }
+                    }.start()
+                }
+            }, linear(WRAP, dp(44)).also { it.marginStart = dp(8) })
             val del = button("DELETE", false, 14f) {}
             del.setOnClickListener {
                 if (del.tag == true) {

@@ -14,7 +14,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 
-/** Opening screen: the RideDeck rider and name for a moment, then the dashboard. */
+/** Opening screen: the bēSPOKE rider and name for a moment, then the dashboard. */
 class SplashActivity : Activity() {
 
     private val main = Handler(Looper.getMainLooper())
@@ -38,7 +38,7 @@ class SplashActivity : Activity() {
         logo.scaleType = ImageView.ScaleType.FIT_CENTER
         column.addView(logo, linear(dp(150), dp(150)))
 
-        val name = label("RIDEDECK", 34f, Palette.TEXT, true)
+        val name = label("bēSPOKE", 34f, Palette.TEXT, true)
         name.letterSpacing = 0.08f
         name.gravity = Gravity.CENTER
         column.addView(name, linear(WRAP, WRAP).also { it.topMargin = dp(4) })

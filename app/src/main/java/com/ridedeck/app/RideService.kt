@@ -26,7 +26,7 @@ class RideService : Service() {
             PendingIntent.FLAG_IMMUTABLE
         )
         val notification = Notification.Builder(this, CHANNEL)
-            .setContentTitle("RideDeck")
+            .setContentTitle("bēSPOKE")
             .setContentText("Ride in progress")
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentIntent(open)

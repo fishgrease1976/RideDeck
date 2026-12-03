@@ -42,7 +42,7 @@ class MapActivity : Activity() {
     private lateinit var speed: TextView
 
     private val main = Handler(Looper.getMainLooper())
-    // RideDeck is a bike app: routes always use the bike profile.
+    // bēSPOKE is a bike app: routes always use the bike profile.
     private val bike = true
     private var route: Navigation.Route? = null
     private var dest: Navigation.Place? = null
@@ -223,7 +223,7 @@ class MapActivity : Activity() {
     // ---- location updates ----
 
     private fun onRideUpdate() {
-        speed.text = String.format(Locale.US, "%.1f mph", RideTracker.speedMph)
+        speed.text = if (RideTracker.paused) "PAUSED" else String.format(Locale.US, "%.1f mph", RideTracker.speedMph)
         if (RideTracker.hasFix) {
             map.setPosition(RideTracker.lat, RideTracker.lon, RideTracker.bearing)
             updateNavigation()

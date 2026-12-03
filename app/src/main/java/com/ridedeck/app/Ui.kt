@@ -1,5 +1,7 @@
 package com.ridedeck.app
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Typeface
@@ -9,6 +11,8 @@ import android.util.TypedValue
 import android.view.View
 import android.view.WindowInsets
 import android.view.Gravity
+import android.view.inputmethod.EditorInfo
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -20,6 +24,7 @@ object Palette {
     val TEXT = Color.parseColor("#F4F7FA")
     val MUTED = Color.parseColor("#9AA9B8")
     val DANGER = Color.parseColor("#FF6B6B")
+    val WARN = Color.parseColor("#FFC857")
 }
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
@@ -113,4 +118,23 @@ fun View.applySafeInsets(baseLeft: Int, baseTop: Int, baseRight: Int, baseBottom
         insets
     }
     post { requestApplyInsets() }
+}
+
+/** Small dark dialog with one text box, used for naming rides. */
+fun Activity.promptText(title: String, initial: String, positive: String, onResult: (String) -> Unit) {
+    val input = EditText(this)
+    input.setText(initial)
+    input.setSelectAllOnFocus(true)
+    input.setSingleLine()
+    input.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+    val box = LinearLayout(this)
+    box.setPadding(dp(20), dp(8), dp(20), 0)
+    box.addView(input, linear(MATCH, WRAP))
+    AlertDialog.Builder(this, android.R.style.Theme_Material_Dialog_Alert)
+        .setTitle(title)
+        .setView(box)
+        .setPositiveButton(positive) { _, _ -> onResult(input.text.toString()) }
+        .setNegativeButton("Cancel", null)
+        .show()
+    input.requestFocus()
 }

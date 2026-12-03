@@ -21,9 +21,9 @@ import androidx.core.graphics.drawable.toBitmap
 
 /**
  * Follows whatever music app is currently playing (Spotify, YouTube Music, a podcast app, ...)
- * through Android's media-session API and lets RideDeck show and control it.
+ * through Android's media-session API and lets bēSPOKE show and control it.
  *
- * Requires the user to grant RideDeck "Notification access" once, see [hasAccess].
+ * Requires the user to grant bēSPOKE "Notification access" once, see [hasAccess].
  */
 object NowPlaying {
 

@@ -15,12 +15,12 @@ import kotlin.math.sqrt
 /**
  * Destination search (OpenStreetMap Nominatim) and turn-by-turn routing (OSRM).
  *
- * Both are free public servers meant for light personal use. If RideDeck grows beyond that,
+ * Both are free public servers meant for light personal use. If bēSPOKE grows beyond that,
  * swap in your own routing/geocoding provider by changing the base URLs below.
  */
 object Navigation {
 
-    private const val USER_AGENT = "RideDeck/0.2 (personal Android ride app)"
+    private const val USER_AGENT = "beSPOKE/0.4 (personal Android ride app)"
     private const val CAR_URL = "https://router.project-osrm.org/route/v1/driving/"
     private const val BIKE_URL = "https://routing.openstreetmap.de/routed-bike/route/v1/driving/"
 

@@ -13,7 +13,7 @@
         </intent>
     </queries>
 
-    <application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@android:style/Theme.Material.NoActionBar" android:label="RideDeck" android:usesCleartextTraffic="false">
+    <application android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round" android:theme="@android:style/Theme.Material.NoActionBar" android:label="bēSPOKE" android:usesCleartextTraffic="false">
         <activity
             android:name=".SplashActivity"
             android:exported="true"
@@ -54,11 +54,11 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <!-- Granting "Notification access" lets RideDeck read the track playing in any music app. -->
+        <!-- Granting "Notification access" lets bēSPOKE read the track playing in any music app. -->
         <service
             android:name=".RideDeckNotificationListener"
             android:exported="true"
-            android:label="RideDeck"
+            android:label="bēSPOKE"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
